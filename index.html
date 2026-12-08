@@ -2,13 +2,15 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Tio Patinhas</title>
 <meta name="theme-color" content="#111111">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Tio Patinhas">
 <meta name="claude:search" content="Aplicativo de formulários para alimentar uma planilha de controle de investimentos no Google Sheets. A pessoa lança compras de ações e FIIs, dividendos do mês com data-com e novos ativos, e consulta a carteira com cotação e resultado. Visual de instrumento de precisão, cinza alumínio com destaque laranja, abas no topo e uma coluna de campos.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
@@ -25,12 +27,16 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Geist,system-u
 .band{padding:clamp(20px,4vw,40px) max(5vw,16px)}
 .wrap{max-width:980px;margin:0 auto}
 .num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+body{padding-bottom:env(safe-area-inset-bottom)}
+@media(max-width:600px){.band{padding:18px 14px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 <style>
 header{background:#111;color:#f1f1f2}
+header.band{padding-top:calc(env(safe-area-inset-top) + clamp(18px,4vw,40px))}
 header h1{font-size:clamp(26px,4vw,36px);line-height:1.05;margin:0 0 18px;font-weight:500}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;background:#2c2f34;border:1px solid #2c2f34;border-radius:10px;overflow:hidden}
 .kpi{background:#111;padding:12px 14px}
@@ -52,6 +58,13 @@ header h1{font-size:clamp(26px,4vw,36px);line-height:1.05;margin:0 0 18px;font-w
 
 <style>
 nav{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:18px}
+@media(max-width:600px){nav{flex-wrap:nowrap;overflow-x:auto;margin-inline:-14px;padding:0 14px 4px;scrollbar-width:none}nav::-webkit-scrollbar{display:none}nav button{flex:none;padding:8px 14px}
+form,.box{padding:16px}.read .big{margin-bottom:10px}
+table{font-size:14px}th,td{padding:8px 5px}.hm{display:none}
+#kTbl thead{display:none}#kTbl tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:2px 12px;padding:10px 0;border-bottom:1px solid var(--line)}
+#kTbl td{border:0;padding:2px 0;text-align:left;display:flex;justify-content:space-between;gap:8px}
+#kTbl td::before{content:attr(data-l);color:var(--mut);font-size:13px}
+#kTbl td:first-child{grid-column:1/-1;font-weight:600;font-size:16px}#kTbl td:first-child::before{content:none}}
 nav button{font:inherit;font-size:15px;padding:10px 16px;min-height:44px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
 nav button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .panel{display:none}.panel.on{display:block}
@@ -59,7 +72,9 @@ nav button[aria-selected=true]{background:var(--ink);color:var(--bg);border-colo
 @media(max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}}
 form,.box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px}
 label{display:block;font-size:14px;color:var(--mut);margin:0 0 14px}
-input,select{display:block;width:100%;margin-top:5px;font:inherit;font-size:16px;padding:11px 12px;min-height:44px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+input[type=date]{-webkit-appearance:none;appearance:none;max-width:100%;text-align:left}
+input::-webkit-date-and-time-value{text-align:left;margin:0}
+input,select{display:block;width:100%;max-width:100%;margin-top:5px;font:inherit;font-size:16px;padding:11px 12px;min-height:44px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
 input:focus,select:focus,button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
 .go{font:inherit;font-weight:600;width:100%;min-height:48px;border:0;border-radius:10px;background:var(--acc);color:#fff;cursor:pointer;margin-top:4px}
@@ -102,7 +117,7 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--acc);outli
 <style>.last{margin-top:20px}.last h2,#p-cart h2{font-size:17px;font-weight:600;margin:0 0 10px}
 table{width:100%;border-collapse:collapse;font-size:15px}th{font-size:13px;color:var(--mut);font-weight:500;text-align:left}th,td{padding:9px 8px;border-bottom:1px solid var(--line)}td.r,th.r{text-align:right}
 .FII{color:#2f6fd6}.Ação{color:var(--acc)}.pos{color:var(--pos)}.neg{color:var(--neg)}</style>
-<div class="box last"><h2>Últimas compras</h2><div class="scroll"><table><thead><tr><th>Data</th><th>Ativo</th><th class="r">Qtd</th><th class="r">Preço</th><th class="r">Linha</th></tr></thead><tbody id="cLast"></tbody></table></div></div>
+<div class="box last"><h2>Últimas compras</h2><div class="scroll"><table><thead><tr><th>Data</th><th>Ativo</th><th class="r">Qtd</th><th class="r">Preço</th><th class="r hm">Linha</th></tr></thead><tbody id="cLast"></tbody></table></div></div>
 </section>
 
 <section class="panel" id="p-div"><div class="grid">
@@ -138,7 +153,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}th{font-size:13px;color
 <section class="panel" id="p-cart"><div class="box">
 <div class="row2" style="margin-bottom:6px"><label>Buscar<input id="kBusca" placeholder="Ticker"></label>
 <label>Tipo<select id="kTipo"><option value="">Todos</option><option>FII</option><option>Ação</option></select></label></div>
-<div class="scroll"><table><thead><tr><th>Ativo</th><th class="r">Qtd</th><th class="r">Preço médio</th><th class="r">Cotação</th><th class="r">Valor</th><th class="r">Resultado</th><th class="r">Dividendos</th></tr></thead><tbody id="kBody"></tbody></table></div>
+<div class="scroll"><table id="kTbl"><thead><tr><th>Ativo</th><th class="r">Qtd</th><th class="r">Preço médio</th><th class="r">Cotação</th><th class="r">Valor</th><th class="r">Resultado</th><th class="r">Dividendos</th></tr></thead><tbody id="kBody"></tbody></table></div>
 </div></section>
 <section class="panel" id="p-cfg"><div class="grid">
 <form id="fCfg">
@@ -207,11 +222,11 @@ function fillSelects(){
   $('cAtivo').value=keep[0];$('dAtivo').value=keep[1];
 }
 function renderLast(){
-  $('cLast').innerHTML=compras.slice(-8).reverse().map(x=>`<tr><td class="num">${esc(x.data)}</td><td>${esc(x.t)}</td><td class="r num">${qn(x.q)}</td><td class="r num">${brl(x.p)}</td><td class="r num">${x.row}</td></tr>`).join('')||'<tr><td colspan="5">Nenhuma compra ainda.</td></tr>';
+  $('cLast').innerHTML=compras.slice(-8).reverse().map(x=>`<tr><td class="num">${esc(x.data)}</td><td>${esc(x.t)}</td><td class="r num">${qn(x.q)}</td><td class="r num">${brl(x.p)}</td><td class="r num hm">${x.row}</td></tr>`).join('')||'<tr><td colspan="5">Nenhuma compra ainda.</td></tr>';
 }
 function renderCart(){
   const b=$('kBusca').value.trim().toUpperCase(),t=$('kTipo').value;
-  $('kBody').innerHTML=cart.filter(x=>(!b||x.t.includes(b))&&(!t||x.tipo===t)).map(x=>{const r=num(x.res);return`<tr><td class="${esc(x.tipo)}">${esc(x.t)}</td><td class="r num">${qn(x.q)}</td><td class="r num">${brl(x.pm)}</td><td class="r num">${brl(x.cot)}</td><td class="r num">${brl(x.val)}</td><td class="r num ${r<0?'neg':'pos'}">${esc(x.res)}</td><td class="r num">${brl(x.div)}</td></tr>`}).join('');
+  $('kBody').innerHTML=cart.filter(x=>(!b||x.t.includes(b))&&(!t||x.tipo===t)).map(x=>{const r=num(x.res);return`<tr><td class="${esc(x.tipo)}">${esc(x.t)}</td><td class="r num" data-l="Qtd">${qn(x.q)}</td><td class="r num" data-l="Preço médio">${brl(x.pm)}</td><td class="r num" data-l="Cotação">${brl(x.cot)}</td><td class="r num" data-l="Valor">${brl(x.val)}</td><td class="r num ${r<0?'neg':'pos'}" data-l="Resultado">${esc(x.res)}</td><td class="r num" data-l="Dividendos">${brl(x.div)}</td></tr>`}).join('');
 }
 function prevCompra(){
   const t=$('cAtivo').value,q=+$('cQtd').value||0,p=+$('cPreco').value||0,a=cart.find(x=>x.t===t);
