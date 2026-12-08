@@ -1,5 +1,5 @@
 /**
- * Ponte entre o site "Lançar na carteira" (GitHub Pages) e a planilha
+ * Ponte entre o site "Tio Patinhas" (GitHub Pages) e a planilha
  * "Controle de Ativos e Dividendos".
  *
  * COMO INSTALAR
