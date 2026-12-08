@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lançar na carteira</title>
+<meta name="theme-color" content="#111111">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="claude:search" content="Aplicativo de formulários para alimentar uma planilha de controle de investimentos no Google Sheets. A pessoa lança compras de ações e FIIs, dividendos do mês com data-com e novos ativos, e consulta a carteira com cotação e resultado. Visual de instrumento de precisão, cinza alumínio com destaque laranja, abas no topo e uma coluna de campos.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: ferramenta de trabalho, calma e exata.
+   IDEA: um painel de instrumento: leitura grande em cima, controles embaixo.
+   PICTURE: o próprio formulário ativo, com o resultado ao vivo em destaque.
+   COLOUR/TYPE: alumínio, preto, ponteiro laranja; Geist.
+   LAYOUT: faixa de leitura, abas, uma coluna de campos até 640px. */
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--card:light-dark(#fff,#1d1f22);--ink:light-dark(#111,#f1f1f2);--mut:light-dark(#5d6168,#9ba0a8);--line:light-dark(#d3d5d9,#2c2f34);--acc:#ff4f00;--pos:light-dark(#0b7a3b,#4cd287);--neg:light-dark(#c02a1b,#ff7a6b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Geist,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,4vw,40px) max(5vw,16px)}
+.wrap{max-width:980px;margin:0 auto}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:#111;color:#f1f1f2}
+header h1{font-size:clamp(26px,4vw,36px);line-height:1.05;margin:0 0 18px;font-weight:500}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;background:#2c2f34;border:1px solid #2c2f34;border-radius:10px;overflow:hidden}
+.kpi{background:#111;padding:12px 14px}
+.kpi span{display:block;font-size:13px;color:#9ba0a8}
+.kpi b{font-size:clamp(18px,2.6vw,22px);font-weight:500}
+.kpi.hi b{color:var(--acc)}
+#status{font-size:13px;color:#9ba0a8;margin-top:12px}
+</style>
+<header class="band"><div class="wrap">
+<h1>Lançar na carteira</h1>
+<div class="kpis" id="kpis">
+<div class="kpi"><span>Investido</span><b class="num">—</b></div>
+<div class="kpi"><span>Patrimônio</span><b class="num">—</b></div>
+<div class="kpi hi"><span>Dividendos 2026</span><b class="num">—</b></div>
+<div class="kpi"><span>Rentabilidade</span><b class="num">—</b></div>
+</div>
+<div id="status">Conectando à planilha…</div>
+</div></header>
+
+<style>
+nav{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:18px}
+nav button{font:inherit;font-size:15px;padding:10px 16px;min-height:44px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+nav button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.panel{display:none}.panel.on{display:block}
+.grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:20px;align-items:start}
+@media(max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}}
+form,.box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px}
+label{display:block;font-size:14px;color:var(--mut);margin:0 0 14px}
+input,select{display:block;width:100%;margin-top:5px;font:inherit;font-size:16px;padding:11px 12px;min-height:44px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.go{font:inherit;font-weight:600;width:100%;min-height:48px;border:0;border-radius:10px;background:var(--acc);color:#fff;cursor:pointer;margin-top:4px}
+.go:disabled{opacity:.5;cursor:wait}
+.read{font-size:14px;color:var(--mut)}
+.read .big{display:block;font-size:clamp(30px,5vw,44px);line-height:1.05;color:var(--ink);font-weight:500;margin:4px 0 14px}
+.read dl{display:grid;grid-template-columns:auto auto;gap:6px 12px;margin:0}
+.read dd{margin:0;text-align:right;color:var(--ink)}
+.note{font-size:13px;color:var(--mut);margin:10px 0 0}
+.toast{margin-top:12px;padding:10px 12px;border-radius:9px;font-size:14px;display:none}
+.toast.ok{display:block;background:light-dark(#e6f4ec,#163024);color:var(--pos)}
+.toast.err{display:block;background:light-dark(#fbe9e7,#3a1a16);color:var(--neg)}
+.toast button{font:inherit;font-size:14px;margin-left:8px;background:none;border:0;color:inherit;text-decoration:underline;cursor:pointer;min-height:32px}
+</style>
+<main class="band"><div class="wrap">
+<nav role="tablist">
+<button role="tab" aria-selected="true" data-t="compra">Compra</button>
+<button role="tab" aria-selected="false" data-t="div">Dividendo</button>
+<button role="tab" aria-selected="false" data-t="ativo">Novo ativo</button>
+<button role="tab" aria-selected="false" data-t="cart">Carteira</button>
+<button role="tab" aria-selected="false" data-t="cfg">Ajustes</button>
+</nav>
+
+<section class="panel on" id="p-compra"><div class="grid">
+<form id="fCompra">
+<label>Data da compra<input type="date" id="cData" required></label>
+<label>Ativo<select id="cAtivo" required></select></label>
+<div class="row2">
+<label>Quantidade<input type="number" id="cQtd" min="1" step="1" inputmode="numeric" required></label>
+<label>Preço pago (por cota)<input type="number" id="cPreco" min="0.01" step="0.01" inputmode="decimal" required></label>
+</div>
+<button class="go" id="cGo">Lançar compra</button>
+<div class="toast" id="cMsg"></div>
+</form>
+<div class="box read" aria-live="polite">Total desta compra<span class="big num" id="cTot">R$ 0,00</span>
+<dl id="cPrev"></dl>
+<p class="note">A compra entra numa linha nova da aba Compras. As compras antigas não mudam.</p>
+</div>
+</div>
+<style>.last{margin-top:20px}.last h2,#p-cart h2{font-size:17px;font-weight:600;margin:0 0 10px}
+table{width:100%;border-collapse:collapse;font-size:15px}th{font-size:13px;color:var(--mut);font-weight:500;text-align:left}th,td{padding:9px 8px;border-bottom:1px solid var(--line)}td.r,th.r{text-align:right}
+.FII{color:#2f6fd6}.Ação{color:var(--acc)}.pos{color:var(--pos)}.neg{color:var(--neg)}</style>
+<div class="box last"><h2>Últimas compras</h2><div class="scroll"><table><thead><tr><th>Data</th><th>Ativo</th><th class="r">Qtd</th><th class="r">Preço</th><th class="r">Linha</th></tr></thead><tbody id="cLast"></tbody></table></div></div>
+</section>
+
+<section class="panel" id="p-div"><div class="grid">
+<form id="fDiv">
+<div class="row2">
+<label>Ativo<select id="dAtivo" required></select></label>
+<label>Mês<select id="dMes" required></select></label>
+</div>
+<div class="row2">
+<label>Data-com<input type="date" id="dCom" required></label>
+<label>Pagamento<input type="date" id="dPag"></label>
+</div>
+<label>Valor por cota (R$)<input type="number" id="dVal" min="0" step="0.00000001" inputmode="decimal" required></label>
+<button class="go" id="dGo">Lançar dividendo</button>
+<div class="toast" id="dMsg"></div>
+</form>
+<div class="box read" aria-live="polite">Previsto para receber<span class="big num" id="dTot">R$ 0,00</span>
+<dl id="dPrev"></dl>
+<p class="note">Só contam as cotas compradas até a data-com. A planilha recalcula sozinha se você lançar uma compra antiga depois.</p>
+</div>
+</div></section>
+
+<section class="panel" id="p-ativo"><div class="grid">
+<form id="fAtivo">
+<label>Ticker<input id="aTick" required autocomplete="off" autocapitalize="characters" placeholder="Ex.: BBDC4" pattern="[A-Za-z0-9]{4,7}"></label>
+<label>Tipo<select id="aTipo"><option>FII</option><option>Ação</option></select></label>
+<button class="go" id="aGo">Adicionar ativo</button>
+<div class="toast" id="aMsg"></div>
+</form>
+<div class="box read"><p style="margin:0">O ativo entra na Carteira e na aba Dividendos 2026. Depois é só lançar a primeira compra dele na aba Compra daqui.</p></div>
+</div></section>
+
+<section class="panel" id="p-cart"><div class="box">
+<div class="row2" style="margin-bottom:6px"><label>Buscar<input id="kBusca" placeholder="Ticker"></label>
+<label>Tipo<select id="kTipo"><option value="">Todos</option><option>FII</option><option>Ação</option></select></label></div>
+<div class="scroll"><table><thead><tr><th>Ativo</th><th class="r">Qtd</th><th class="r">Preço médio</th><th class="r">Cotação</th><th class="r">Valor</th><th class="r">Resultado</th><th class="r">Dividendos</th></tr></thead><tbody id="kBody"></tbody></table></div>
+</div></section>
+<section class="panel" id="p-cfg"><div class="grid">
+<form id="fCfg">
+<label>URL da ponte (Apps Script)<input id="gUrl" required placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></label>
+<label>Senha<input id="gSenha" type="password" required autocomplete="current-password"></label>
+<button class="go">Conectar</button>
+<div class="toast" id="gMsg"></div>
+</form>
+<div class="box read"><p style="margin:0">A URL e a senha ficam salvas só neste aparelho. A senha é a mesma que você colocou no código do Apps Script, e sem ela ninguém consegue ler nem gravar na sua planilha.</p></div>
+</div></section>
+</div></main>
+
+<script src="config.js"></script>
+<script>
+{
+const SID='1IBtEvhNtFC8zVttv7s1rZRgpW1SNBLlB1M4aFfLIteI', SRV='Google Sheets';
+const MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=s=>{if(typeof s==='number')return s;s=String(s??'').replace(/R\$|\s|%/g,'');if(!s)return 0;return parseFloat(s.replace(/\./g,'').replace(',','.'))||0};
+const brl=v=>v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const qn=v=>v.toLocaleString('pt-BR',{maximumFractionDigits:2});
+const pDate=s=>{const m=String(s||'').match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);if(!m)return null;let y=+m[3];if(y<100)y+=2000;return new Date(y,m[2]-1,+m[1])};
+const iso2br=v=>{if(!v)return'';const[y,m,d]=v.split('-');return`${d}/${m}/${y}`};
+const todayIso=()=>{const d=new Date();return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
+const col=i=>{let s='';i++;while(i>0){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26)}return s};
+
+let cart=[], compras=[], divT=[];
+const CFG=window.APP_CONFIG||{};
+const store={get:k=>{try{return localStorage.getItem(k)||''}catch(e){return''}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
+let URL_=store.get('ponte_url')||CFG.url||'', TOKEN=store.get('ponte_senha');
+
+async function api(params,body){
+  if(!URL_||!TOKEN)throw new Error('Configure a ponte e a senha primeiro.');
+  let res;
+  if(body){res=await fetch(URL_,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...body,token:TOKEN})})}
+  else{const q=new URLSearchParams({...params,token:TOKEN});res=await fetch(URL_+'?'+q)}
+  let j;try{j=await res.json()}catch(e){throw new Error('A ponte não respondeu. Confira a URL do Apps Script.')}
+  if(!j.ok)throw new Error(j.erro||'Erro na ponte.');
+  return j;
+}
+
+function status(t){$('status').textContent=t}
+function toast(el,ok,html){const e=$(el);e.className='toast '+(ok?'ok':'err');e.innerHTML=html}
+function errMsg(e){return(e&&e.message)||'Erro ao falar com a planilha.'}
+
+async function load(){
+  status('Lendo a planilha…');
+  const j=await api({action:'read'});
+  cart=j.carteira.map((x,i)=>({t:x[0],tipo:x[1]||'',q:num(x[2]),pm:num(x[3]),custo:num(x[4]),cot:num(x[5]),val:num(x[6]),res:x[7]||'',div:num(x[8])}));
+  compras=j.compras.map(x=>({row:x.row,data:x.data,t:x.t,q:num(x.q),p:num(x.p)}));
+  divT=j.divTickers.map(x=>x||'');
+  const kp=j.resumo||[];const vals=[kp[0],kp[1],kp[2],kp[4]];
+  document.querySelectorAll('#kpis b').forEach((b,i)=>b.textContent=vals[i]||'—');
+  fillSelects();renderLast();renderCart();prevCompra();prevDiv();
+  status('Conectado à planilha · atualizado às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}));
+}
+function opts(list){
+  const g=t=>list.filter(x=>x.tipo===t).map(x=>`<option value="${esc(x.t)}">${esc(x.t)}</option>`).join('');
+  return `<optgroup label="FII">${g('FII')}</optgroup><optgroup label="Ação">${g('Ação')}</optgroup>`;
+}
+function fillSelects(){
+  const keep=[$('cAtivo').value,$('dAtivo').value];
+  $('cAtivo').innerHTML='<option value="">Escolha…</option>'+opts(cart);
+  $('dAtivo').innerHTML='<option value="">Escolha…</option>'+opts(cart.filter(x=>divT.includes(x.t)));
+  $('cAtivo').value=keep[0];$('dAtivo').value=keep[1];
+}
+function renderLast(){
+  $('cLast').innerHTML=compras.slice(-8).reverse().map(x=>`<tr><td class="num">${esc(x.data)}</td><td>${esc(x.t)}</td><td class="r num">${qn(x.q)}</td><td class="r num">${brl(x.p)}</td><td class="r num">${x.row}</td></tr>`).join('')||'<tr><td colspan="5">Nenhuma compra ainda.</td></tr>';
+}
+function renderCart(){
+  const b=$('kBusca').value.trim().toUpperCase(),t=$('kTipo').value;
+  $('kBody').innerHTML=cart.filter(x=>(!b||x.t.includes(b))&&(!t||x.tipo===t)).map(x=>{const r=num(x.res);return`<tr><td class="${esc(x.tipo)}">${esc(x.t)}</td><td class="r num">${qn(x.q)}</td><td class="r num">${brl(x.pm)}</td><td class="r num">${brl(x.cot)}</td><td class="r num">${brl(x.val)}</td><td class="r num ${r<0?'neg':'pos'}">${esc(x.res)}</td><td class="r num">${brl(x.div)}</td></tr>`}).join('');
+}
+function prevCompra(){
+  const t=$('cAtivo').value,q=+$('cQtd').value||0,p=+$('cPreco').value||0,a=cart.find(x=>x.t===t);
+  $('cTot').textContent=brl(q*p);
+  if(!a){$('cPrev').innerHTML='';return}
+  const nq=a.q+q,npm=nq?(a.custo+q*p)/nq:0;
+  $('cPrev').innerHTML=`<dt>Cotas hoje</dt><dd class="num">${qn(a.q)}</dd><dt>Cotas depois</dt><dd class="num">${qn(nq)}</dd><dt>Preço médio hoje</dt><dd class="num">${brl(a.pm)}</dd><dt>Preço médio depois</dt><dd class="num">${brl(npm)}</dd><dt>Cotação atual</dt><dd class="num">${brl(a.cot)}</dd>`;
+}
+function elig(t,iso){if(!t||!iso)return 0;const[y,m,d]=iso.split('-');const lim=new Date(+y,m-1,+d);return compras.filter(x=>x.t===t&&pDate(x.data)&&pDate(x.data)<=lim).reduce((s,x)=>s+x.q,0)}
+let divCur=null;
+async function prevDiv(load){
+  const t=$('dAtivo').value,m=+$('dMes').value,v=+$('dVal').value||0,e=elig(t,$('dCom').value);
+  $('dTot').textContent=brl(e*v);
+  if(load){divCur=null;if(t){try{divCur=(await api({action:'div',t,m})).bloco}catch(err){}}}
+  let h=`<dt>Cotas na data-com</dt><dd class="num">${t&&$('dCom').value?qn(e):'—'}</dd>`;
+  if(divCur&&divCur.some(Boolean))h+=`<dt>Já lançado em ${MESES[m]}</dt><dd class="num">${esc(divCur[1]||'—')} · com ${esc(divCur[2]||'—')}</dd><dt>Recebido lançado</dt><dd class="num">${esc(divCur[4]||'—')}</dd>`;
+  $('dPrev').innerHTML=h;
+}
+function flash(btn,on){btn.disabled=on;btn.dataset.l=btn.dataset.l||btn.textContent;btn.textContent=on?'Gravando…':btn.dataset.l}
+
+$('fCompra').addEventListener('submit',async ev=>{
+  ev.preventDefault();const btn=$('cGo');const t=$('cAtivo').value,q=+$('cQtd').value,p=+$('cPreco').value,d=iso2br($('cData').value);
+  if(!t||!q||!p||!d)return;flash(btn,true);
+  try{
+    const {row}=await api(null,{action:'compra',data:d,ativo:t,qtd:q,preco:p});
+    toast('cMsg',true,`${esc(t)}: ${qn(q)} × ${brl(p)} lançado na linha ${row}. <button type="button" id="undo">Desfazer</button>`);
+    $('undo').onclick=async()=>{try{await api(null,{action:'desfazer',row,ativo:t});toast('cMsg',true,'Compra desfeita.');load()}catch(e){toast('cMsg',false,esc(errMsg(e)))}};
+    $('cQtd').value='';$('cPreco').value='';await load();
+  }catch(e){toast('cMsg',false,esc(errMsg(e)))}finally{flash(btn,false)}
+});
+$('fDiv').addEventListener('submit',async ev=>{
+  ev.preventDefault();const btn=$('dGo');const t=$('dAtivo').value,m=+$('dMes').value,v=+$('dVal').value;
+  if(!t||!$('dCom').value)return;flash(btn,true);
+  try{
+    await api(null,{action:'dividendo',ativo:t,mes:m,valor:v,pag:iso2br($('dPag').value),com:iso2br($('dCom').value)});
+    toast('dMsg',true,`Dividendo de ${esc(t)} em ${MESES[m]} lançado.`);await load();await prevDiv(true);
+  }catch(e){toast('dMsg',false,esc(errMsg(e)))}finally{flash(btn,false)}
+});
+$('fAtivo').addEventListener('submit',async ev=>{
+  ev.preventDefault();const btn=$('aGo');const t=$('aTick').value.trim().toUpperCase(),tipo=$('aTipo').value;
+  if(!/^[A-Z0-9]{4,7}$/.test(t))return toast('aMsg',false,'Ticker inválido.');
+  if(cart.some(x=>x.t===t))return toast('aMsg',false,`${esc(t)} já está na carteira.`);
+  flash(btn,true);
+  try{await api(null,{action:'ativo',ticker:t,tipo});toast('aMsg',true,`${esc(t)} adicionado como ${esc(tipo)}.`);$('aTick').value='';await load()}
+  catch(e){toast('aMsg',false,esc(errMsg(e)))}finally{flash(btn,false)}
+});
+$('fCfg').addEventListener('submit',async ev=>{
+  ev.preventDefault();URL_=$('gUrl').value.trim();TOKEN=$('gSenha').value;
+  try{await load();store.set('ponte_url',URL_);store.set('ponte_senha',TOKEN);toast('gMsg',true,'Conectado! Pode usar as outras abas.')}
+  catch(e){toast('gMsg',false,esc(errMsg(e)))}
+});
+
+const tab=name=>{document.querySelectorAll('nav button').forEach(x=>x.setAttribute('aria-selected',x.dataset.t===name));document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('on',p.id==='p-'+name))};
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
+$('dMes').innerHTML=MESES.map((m,i)=>`<option value="${i}">${m}</option>`).join('');$('dMes').value=new Date().getMonth();
+$('cData').value=todayIso();$('gUrl').value=URL_;
+['cAtivo','cQtd','cPreco'].forEach(id=>$(id).addEventListener('input',prevCompra));
+['dVal','dCom'].forEach(id=>$(id).addEventListener('input',()=>prevDiv(false)));
+['dAtivo','dMes'].forEach(id=>$(id).addEventListener('change',()=>prevDiv(true)));
+['kBusca','kTipo'].forEach(id=>$(id).addEventListener('input',renderCart));
+
+if(!URL_||!TOKEN){status('Primeiro acesso: configure a ponte na aba Ajustes.');tab('cfg')}
+else load().catch(e=>{status(errMsg(e));tab('cfg')});
+}
+</script>
+</body>
+</html>
