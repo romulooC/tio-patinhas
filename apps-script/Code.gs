@@ -66,6 +66,9 @@ function doGet(e) {
   try {
     const p = e.parameter || {};
     checa_(p.token);
+    if (p.action === 'range') {
+      return json_({ ok: true, valores: ss_().getRange(p.r).getDisplayValues() });
+    }
     if (p.action === 'div') {
       const { sh, row } = linhaDiv_(p.t);
       const c = 4 + 5 * Number(p.m);
