@@ -37,7 +37,9 @@ body{padding-bottom:env(safe-area-inset-bottom)}
 <style>
 header{background:#111;color:#f1f1f2}
 header.band{padding-top:calc(env(safe-area-inset-top) + clamp(18px,4vw,40px))}
-header h1{font-size:clamp(26px,4vw,36px);line-height:1.05;margin:0 0 18px;font-weight:500}
+header h1{font-size:clamp(26px,4vw,36px);line-height:1.05;margin:0 0 18px;font-weight:500;text-align:center}
+.logo{display:block;width:48px;height:48px;margin:0 auto 10px}
+.credit{font-size:13px;color:var(--mut);text-align:center;margin:8px 0 0}.credit a{color:inherit}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;background:#2c2f34;border:1px solid #2c2f34;border-radius:10px;overflow:hidden}
 .kpi{background:#111;padding:12px 14px}
 .kpi span{display:block;font-size:13px;color:#9ba0a8}
@@ -46,6 +48,7 @@ header h1{font-size:clamp(26px,4vw,36px);line-height:1.05;margin:0 0 18px;font-w
 #status{font-size:13px;color:#9ba0a8;margin-top:12px}
 </style>
 <header class="band"><div class="wrap">
+<img class="logo" src="icone.png" alt="" width="48" height="48">
 <h1>Tio Patinhas</h1>
 <div class="kpis" id="kpis">
 <div class="kpi"><span>Investido</span><b class="num">—</b></div>
@@ -184,6 +187,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}th{font-size:13px;color
 </form>
 <div class="box read"><p style="margin:0">A URL e a senha ficam salvas só neste aparelho. A senha é a mesma que você colocou no código do Apps Script, e sem ela ninguém consegue ler nem gravar na sua planilha.</p></div>
 </div></section>
+<p class="credit">Ícone por <a href="https://icons8.com">Icons8</a></p>
 </div></main>
 
 <script src="config.js"></script>
