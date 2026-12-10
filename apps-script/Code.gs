@@ -9,12 +9,20 @@
  * 4. Implantar > Nova implantação > tipo "App da Web".
  *    Executar como: Eu  |  Quem pode acessar: Qualquer pessoa.
  * 5. Autorize o acesso e copie a URL que termina em /exec.
+ *
+ * PARA ATUALIZAR (mantendo a mesma URL)
+ * Cole o código novo, recoloque a SENHA, salve e vá em
+ * Implantar > Gerenciar implantações > lápis > Versão: Nova versão > Implantar.
+ *
+ * VIRADA DO ANO
+ * Quando o app abre num ano novo, a ponte cria sozinha a aba "Dividendos AAAA"
+ * copiando a do ano anterior, com os meses vazios.
  */
 
 const SENHA = 'TROQUE-ESTA-SENHA';
 
 const PLANILHA_ID = '1IBtEvhNtFC8zVttv7s1rZRgpW1SNBLlB1M4aFfLIteI';
-const ABA_DIV = 'Dividendos 2026';
+const PREFIXO_DIV = 'Dividendos ';
 
 function ss_() { return SpreadsheetApp.openById(PLANILHA_ID); }
 
@@ -43,23 +51,76 @@ function linhaLivre_(sh, inicio, fim, cols) {
   throw new Error('Não há linha livre.');
 }
 
-function linhaDiv_(ativo) {
-  const sh = ss_().getSheetByName(ABA_DIV);
+function anoAtual_(ss) {
+  return Number(Utilities.formatDate(new Date(), ss.getSpreadsheetTimeZone(), 'yyyy'));
+}
+
+// Anos que já têm aba "Dividendos AAAA", em ordem.
+function anos_(ss) {
+  return ss.getSheets().map(sh => (sh.getName().match(/^Dividendos (\d{4})$/) || [])[1])
+    .filter(Boolean).map(Number).sort((a, b) => a - b);
+}
+
+// Aba de dividendos do ano. Se ainda não existir (ex.: virou o ano), cria sozinha.
+function abaDiv_(ss, ano, criar) {
+  ano = Number(ano) || anoAtual_(ss);
+  const sh = ss.getSheetByName(PREFIXO_DIV + ano);
+  if (sh) return sh;
+  const anos = anos_(ss);
+  if (!criar || !anos.length || ano < anos[0] || ano > anoAtual_(ss) + 1) throw new Error('Não existe a aba ' + PREFIXO_DIV + ano + '.');
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(30000);
+    return ss.getSheetByName(PREFIXO_DIV + ano) || criaAno_(ss, ano);
+  } finally {
+    try { lock.releaseLock(); } catch (e) {}
+  }
+}
+
+// Copia a aba do ano mais recente, troca o ano e deixa os meses vazios,
+// mantendo o cálculo das cotas pela data-com.
+function criaAno_(ss, ano) {
+  const anos = anos_(ss);
+  const base = ss.getSheetByName(PREFIXO_DIV + anos[anos.length - 1]);
+  const nova = base.copyTo(ss).setName(PREFIXO_DIV + ano);
+  ss.setActiveSheet(nova);
+  ss.moveActiveSheet(base.getIndex() + 1);
+  const n = 97; // linhas 4 a 100
+  nova.getRange('A1').setValue('DIVIDENDOS ' + ano);
+  for (let m = 0; m < 12; m++) {
+    const c = 4 + 5 * m; // Pagamento, Valor/cota, Data-com, Cotas, Total
+    nova.getRange(1, c).setFormula('=DATE(' + ano + ',' + (m + 1) + ',1)');
+    nova.getRange(4, c, n, 3).clearContent();
+    nova.getRange(4, c + 3, n, 1).setFormulaR1C1('=IF(OR(RC1="",RC[-1]=""),"",SUMIFS(Compras!C4,Compras!C2,RC1,Compras!C1,"<="&RC[-1]))');
+    nova.getRange(4, c + 4, n, 1).setFormulaR1C1('=IF(OR(RC[-3]="",RC[-1]=""),"",RC[-3]*RC[-1])');
+    try {
+      const g = nova.getColumnGroup(c, 1);
+      if (m === 0) g.expand(); else g.collapse();
+    } catch (e) {}
+  }
+  return nova;
+}
+
+function linhaDiv_(ativo, ano, criar) {
+  const sh = abaDiv_(ss_(), ano, criar);
   const a = sh.getRange('A4:A100').getValues().map(r => r[0]);
   const i = a.indexOf(ativo);
-  if (i < 0) throw new Error(ativo + ' não está na aba ' + ABA_DIV + '.');
+  if (i < 0) throw new Error(ativo + ' não está na aba ' + sh.getName() + '.');
   return { sh, row: i + 4 };
 }
 
-function ler_() {
+function ler_(ano) {
   const ss = ss_();
+  const atual = anoAtual_(ss);
+  abaDiv_(ss, atual, true); // garante a aba do ano atual (cria na virada do ano)
+  ano = Number(ano) || atual;
   const cart = ss.getSheetByName('Carteira').getRange('A2:I100').getDisplayValues().filter(r => r[0]);
   const comp = ss.getSheetByName('Compras').getRange('A2:E2000').getDisplayValues();
   const compras = [];
   comp.forEach((r, i) => { if (r[1]) compras.push({ row: i + 2, data: r[0], t: r[1], q: r[3], p: r[4] }); });
-  const div = ss.getSheetByName(ABA_DIV).getRange('A4:A100').getValues().map(r => r[0]);
-  const resumo = ss.getSheetByName('Resumo').getRange('A4:E4').getDisplayValues()[0];
-  return { carteira: cart, compras, divTickers: div, resumo };
+  const div = abaDiv_(ss, ano, true).getRange('A4:A100').getValues().map(r => r[0]);
+  const resumo = ss.getSheetByName('Resumo').getRange('A4:F4').getDisplayValues()[0];
+  return { carteira: cart, compras, divTickers: div, resumo, anos: anos_(ss), anoAtual: atual };
 }
 
 function doGet(e) {
@@ -70,11 +131,11 @@ function doGet(e) {
       return json_({ ok: true, valores: ss_().getRange(p.r).getDisplayValues() });
     }
     if (p.action === 'div') {
-      const { sh, row } = linhaDiv_(p.t);
+      const { sh, row } = linhaDiv_(p.t, p.ano, true);
       const c = 4 + 5 * Number(p.m);
       return json_({ ok: true, bloco: sh.getRange(row, c, 1, 5).getDisplayValues()[0] });
     }
-    return json_({ ok: true, ...ler_() });
+    return json_({ ok: true, ...ler_(p.ano) });
   } catch (err) {
     return json_({ ok: false, erro: String(err.message || err) });
   }
@@ -108,7 +169,7 @@ function doPost(e) {
     }
 
     if (b.action === 'dividendo') {
-      const { sh, row } = linhaDiv_(b.ativo);
+      const { sh, row } = linhaDiv_(b.ativo, b.ano);
       const c = 4 + 5 * Number(b.mes);
       sh.getRange(row, c, 1, 3).setValues([[data_(b.pag), Number(b.valor), data_(b.com)]]);
       return json_({ ok: true });
@@ -124,9 +185,11 @@ function doPost(e) {
       const r1 = lista.indexOf('') + 2;
       if (r1 < 2) throw new Error('Carteira cheia.');
       cart.getRange(r1, 1, 1, 2).setValues([[t, b.tipo]]);
-      const dv = ss.getSheetByName(ABA_DIV);
-      const ld = dv.getRange('A4:A100').getValues().map(r => r[0]);
-      if (ld.indexOf(t) < 0) dv.getRange(ld.indexOf('') + 4, 1).setValue(t);
+      anos_(ss).forEach(a => {
+        const dv = ss.getSheetByName(PREFIXO_DIV + a);
+        const ld = dv.getRange('A4:A100').getValues().map(r => r[0]);
+        if (ld.indexOf(t) < 0 && ld.indexOf('') >= 0) dv.getRange(ld.indexOf('') + 4, 1).setValue(t);
+      });
       return json_({ ok: true });
     }
 

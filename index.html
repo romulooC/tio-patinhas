@@ -46,6 +46,7 @@ header h1{font-size:clamp(26px,4vw,36px);line-height:1.05;margin:0 0 18px;font-w
 .kpi span{display:block;font-size:13px;color:#9ba0a8}
 .kpi b{font-size:clamp(18px,2.6vw,22px);font-weight:500}
 .kpi.hi b{color:var(--acc)}
+.kpi:last-child:nth-child(odd){grid-column:1/-1}
 #status{font-size:13px;color:#9ba0a8;margin-top:12px}
 </style>
 <header class="band"><div class="wrap">
@@ -54,7 +55,8 @@ header h1{font-size:clamp(26px,4vw,36px);line-height:1.05;margin:0 0 18px;font-w
 <div class="kpis" id="kpis">
 <div class="kpi"><span>Investido</span><b class="num">—</b></div>
 <div class="kpi"><span>Patrimônio</span><b class="num">—</b></div>
-<div class="kpi hi"><span>Dividendos 2026</span><b class="num">—</b></div>
+<div class="kpi hi"><span id="kAnoLbl">Dividendos do ano</span><b class="num">—</b></div>
+<div class="kpi"><span>Dividendos acumulados</span><b class="num">—</b></div>
 <div class="kpi"><span>Rentabilidade</span><b class="num">—</b></div>
 </div>
 <div id="status">Conectando à planilha…</div>
@@ -128,9 +130,10 @@ table{width:100%;border-collapse:collapse;font-size:15px}th{font-size:13px;color
 <section class="panel" id="p-div"><div class="grid">
 <form id="fDiv">
 <div class="row2">
-<label>Ativo<select id="dAtivo" required></select></label>
+<label>Ano<select id="dAno"></select></label>
 <label>Mês<select id="dMes" required></select></label>
 </div>
+<label>Ativo<select id="dAtivo" required></select></label>
 <div class="row2">
 <label>Data-com<input type="date" id="dCom" required></label>
 <label>Pagamento<input type="date" id="dPag"></label>
@@ -157,7 +160,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}th{font-size:13px;color
 .mhead b{font-size:clamp(26px,4vw,34px);font-weight:500}.mhead span{color:var(--mut);font-size:14px}
 .zero td{color:var(--mut)}
 </style>
-<div class="box mbox"><h2>Dividendos por mês</h2>
+<div class="box mbox"><h2 id="mTit">Dividendos por mês</h2>
 <div class="bars" id="mBars"></div>
 <div class="mhead"><div><span id="mNome">—</span><br><b class="num" id="mTot">—</b></div><span id="mInfo"></span></div>
 <div class="scroll"><table class="cards"><thead><tr><th>Ativo</th><th class="r">Pagamento</th><th class="r">Valor/cota</th><th class="r">Data-com</th><th class="r">Cotas</th><th class="r">Total</th></tr></thead><tbody id="mBody"><tr><td colspan="6">Carregando…</td></tr></tbody></table></div>
@@ -205,7 +208,7 @@ const iso2br=v=>{if(!v)return'';const[y,m,d]=v.split('-');return`${d}/${m}/${y}`
 const todayIso=()=>{const d=new Date();return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
 const col=i=>{let s='';i++;while(i>0){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26)}return s};
 
-let cart=[], compras=[], divT=[], divGrid=null, vm=new Date().getMonth();
+let cart=[], compras=[], divT=[], divGrid=null, vm=new Date().getMonth(), ano=new Date().getFullYear(), anos=[], anoAtual=new Date().getFullYear();
 const CFG=window.APP_CONFIG||{};
 const store={get:k=>{try{return localStorage.getItem(k)||''}catch(e){return''}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
 let URL_=store.get('ponte_url')||CFG.url||'', TOKEN=store.get('ponte_senha');
@@ -226,11 +229,12 @@ function errMsg(e){return(e&&e.message)||'Erro ao falar com a planilha.'}
 
 async function load(){
   status('Lendo a planilha…');
-  const j=await api({action:'read'});
+  const j=await api({action:'read',ano});
+  if(j.anoAtual)anoAtual=j.anoAtual;anos=(j.anos&&j.anos.length)?j.anos:[2026];if(!anos.includes(ano))ano=anos.includes(anoAtual)?anoAtual:anos[anos.length-1];fillAnos();
   cart=j.carteira.map((x,i)=>({t:x[0],tipo:x[1]||'',q:num(x[2]),pm:num(x[3]),custo:num(x[4]),cot:num(x[5]),val:num(x[6]),res:x[7]||'',div:num(x[8])}));
   compras=j.compras.map(x=>({row:x.row,data:x.data,t:x.t,q:num(x.q),p:num(x.p)}));
   divT=j.divTickers.map(x=>x||'');
-  const kp=j.resumo||[];const vals=[kp[0],kp[1],kp[2],kp[4]];
+  const kp=j.resumo||[];const vals=[kp[0],kp[1],kp[5],kp[2],kp[4]];$('kAnoLbl').textContent='Dividendos '+anoAtual;
   document.querySelectorAll('#kpis b').forEach((b,i)=>b.textContent=vals[i]||'—');
   fillSelects();renderLast();renderCart();prevCompra();prevDiv();loadMeses();
   status('Conectado à planilha · atualizado às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}));
@@ -264,7 +268,7 @@ let divCur=null;
 async function prevDiv(load){
   const t=$('dAtivo').value,m=+$('dMes').value,v=val('dVal'),e=elig(t,$('dCom').value);
   $('dTot').textContent=brl(e*v);
-  if(load){divCur=null;if(t){try{divCur=(await api({action:'div',t,m})).bloco}catch(err){}}}
+  if(load){divCur=null;if(t){try{divCur=(await api({action:'div',t,m,ano})).bloco}catch(err){}}}
   let h=`<dt>Cotas na data-com</dt><dd class="num">${t&&$('dCom').value?qn(e):'—'}</dd>`;
   if(divCur&&divCur.some(Boolean))h+=`<dt>Já lançado em ${MESES[m]}</dt><dd class="num">${esc(divCur[1]||'—')} · com ${esc(divCur[2]||'—')}</dd><dt>Recebido lançado</dt><dd class="num">${esc(divCur[4]||'—')}</dd>`;
   $('dPrev').innerHTML=h;
@@ -294,18 +298,19 @@ digitInput($('cQtd'),qtyFmt,9);
 $('dMais').addEventListener('change',()=>{const el=$('dVal');el.dataset.dec=$('dMais').checked?4:2;el.placeholder=$('dMais').checked?'0,0000':'0,00';moneyFmt(el);prevDiv(false)});
 const MAB=['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
 async function loadMeses(){
-  try{const j=await api({action:'range',r:"'Dividendos 2026'!A1:BK100"});
+  try{const j=await api({action:'range',r:`'Dividendos ${ano}'!A1:BK100`});
     if(!j.valores){$('mBody').innerHTML='<tr><td colspan="6">Atualize a ponte no Apps Script para ver os meses (instruções no chat).</td></tr>';return}
     divGrid=j.valores;renderMeses()}
   catch(e){$('mBody').innerHTML=`<tr><td colspan="6">${esc(errMsg(e))}</td></tr>`}
 }
+function fillAnos(){$('dAno').innerHTML=anos.map(a=>`<option value="${a}">${a}</option>`).join('');$('dAno').value=ano}
 function renderMeses(){
   if(!divGrid)return;
   const tot=MAB.map((_,m)=>num((divGrid[2]||[])[3+5*m+4]));const mx=Math.max(...tot,1);
   $('mBars').innerHTML=MAB.map((a,m)=>`<button type="button" data-m="${m}" aria-pressed="${m===vm}" aria-label="${MESES[m]}: ${brl(tot[m])}"><i style="height:${Math.max(2,tot[m]/mx*110)}px"></i><small>${a}</small></button>`).join('');
   {const bx=$('mBars'),sel=bx.querySelector('[aria-pressed=true]');if(sel&&bx.scrollWidth>bx.clientWidth)bx.scrollLeft=sel.offsetLeft-bx.offsetLeft-bx.clientWidth/2+sel.offsetWidth/2}
   const c=3+5*vm,rows=divGrid.slice(3).filter(r=>r[0]&&(r[c+1]||num(r[c+4])));
-  $('mNome').textContent=MESES[vm]+' de 2026';$('mTot').textContent=brl(tot[vm]);
+  $('mNome').textContent=MESES[vm]+' de '+ano;$('mTit').textContent='Dividendos por mês · '+ano;$('mTot').textContent=brl(tot[vm]);
   const pagos=rows.filter(r=>num(r[c+4])>0).length;
   $('mInfo').textContent=rows.length?`${pagos} ${pagos===1?'ativo pagou':'ativos pagaram'}`:'';
   $('mBody').innerHTML=rows.map(r=>`<tr class="${num(r[c+4])?'':'zero'}"><td class="${esc(r[1])}">${esc(r[0])}</td><td class="r num" data-l="Pagamento">${esc(r[c]||'—')}</td><td class="r num" data-l="Valor/cota">${esc(r[c+1]||'—')}</td><td class="r num" data-l="Data-com">${esc(r[c+2]||'—')}</td><td class="r num" data-l="Cotas">${esc(r[c+3]||'0')}</td><td class="r num" data-l="Total">${esc(r[c+4]||'R$ 0,00')}</td></tr>`).join('')||'<tr><td colspan="6">Nenhum dividendo lançado neste mês.</td></tr>';
@@ -327,8 +332,8 @@ $('fDiv').addEventListener('submit',async ev=>{
   ev.preventDefault();const btn=$('dGo');const t=$('dAtivo').value,m=+$('dMes').value,v=val('dVal');
   if(!t||!$('dCom').value)return;flash(btn,true);
   try{
-    await api(null,{action:'dividendo',ativo:t,mes:m,valor:v,pag:iso2br($('dPag').value),com:iso2br($('dCom').value)});
-    toast('dMsg',true,`Dividendo de ${esc(t)} em ${MESES[m]} lançado.`);await load();await prevDiv(true);
+    await api(null,{action:'dividendo',ano,ativo:t,mes:m,valor:v,pag:iso2br($('dPag').value),com:iso2br($('dCom').value)});
+    toast('dMsg',true,`Dividendo de ${esc(t)} em ${MESES[m]} de ${ano} lançado.`);await load();await prevDiv(true);
   }catch(e){toast('dMsg',false,esc(errMsg(e)))}finally{flash(btn,false)}
 });
 $('fAtivo').addEventListener('submit',async ev=>{
@@ -353,6 +358,7 @@ $('cData').value=todayIso();$('gUrl').value=URL_;
 ['dVal','dCom'].forEach(id=>$(id).addEventListener('input',()=>prevDiv(false)));
 ['dAtivo','dMes'].forEach(id=>$(id).addEventListener('change',()=>prevDiv(true)));
 $('dMes').addEventListener('change',()=>{vm=+$('dMes').value;renderMeses()});
+$('dAno').addEventListener('change',()=>{ano=+$('dAno').value;divGrid=null;$('mBody').innerHTML='<tr><td colspan="6">Carregando…</td></tr>';loadMeses();prevDiv(true)});
 ['kBusca','kTipo'].forEach(id=>$(id).addEventListener('input',renderCart));
 
 if(!URL_||!TOKEN){status('Primeiro acesso: configure a ponte na aba Ajustes.');tab('cfg')}
